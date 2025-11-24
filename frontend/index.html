@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Recipe Recommender</title>
+
+<style>
+body { font-family: Arial; max-width: 800px; margin: 40px; }
+input, button { padding: 10px; width: 100%; margin: 8px 0; font-size: 16px; }
+.recipe-box { padding: 12px; border: 1px solid #aaa; margin-top: 12px; border-radius: 6px; }
+.clickable { cursor: pointer; font-weight: bold; color: #0066cc; }
+</style>
+</head>
+
+<body>
+
+<h2>🍽 Recipe Recommendation Engine</h2>
+
+<p><b>Ingredients you HAVE (comma-separated)</b></p>
+<input id="ingredients">
+
+<p><b>Allergies (comma-separated)</b></p>
+<input id="allergies">
+
+<p><b>Max time (minutes)</b></p>
+<input id="max_time">
+
+<button onclick="getRecommendations()">Get Recipes</button>
+
+<hr>
+
+<h3>Results:</h3>
+<p style="color: #555; font-size: 14px; margin-top: -15px;">
+    <i>Click any recipe title to see full ingredients and instructions.</i>
+</p>
+<div id="output"></div>
+
+<script>
+
+const API_URL = "https://7t5weroxvh.execute-api.us-east-2.amazonaws.com/prod";
+
+// -------------------------
+// CALL RECOMMEND ENDPOINT
+// -------------------------
+function getRecommendations() {
+    showLoading(); 
+
+    const payload = {
+        action: "recommend",
+        ingredients: document.getElementById("ingredients").value.split(","),
+        allergies: document.getElementById("allergies").value.split(","),
+        max_time: document.getElementById("max_time").value
+    };
+
+    fetch(API_URL, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    })
+    .then(r => r.json())
+    .then(data => showResults(data))
+    .catch(err => document.getElementById("output").innerHTML = "Error: " + err);
+}
+
+// -------------------------
+// SHOW TOP 20 RESULTS
+// -------------------------
+function showResults(data) {
+    const out = document.getElementById("output");
+    out.innerHTML = "";
+
+    if (data.error) {
+        out.innerHTML = "Error: " + data.error;
+        return;
+    }
+
+    data.recommendations.forEach(r => {
+        const box = document.createElement("div");
+        box.className = "recipe-box";
+
+        box.innerHTML = `
+            <div class="clickable" onclick="loadDetails(${r.recipe_id})">
+                ${r.title}
+            </div>
+            <b>Score:</b> ${r.overall_score}%<br>
+            <b>Total Time:</b> ${r.total_time} min<br>
+            <b>Your Ingredients Used:</b> ${r.your_ing_used}%<br>
+            <b>Recipe Coverage:</b> ${r.recipe_cover}%<br>
+            <b>Missing Ingredients:</b> ${r.missing}<br>
+            <b>Missing Cost:</b> $${r.missing_cost}<br>
+            <b>Missing Items:</b> ${r.missing_names.join(", ")}
+        `;
+
+        out.appendChild(box);
+    });
+}
+
+// -------------------------
+// LOAD RECIPE DETAILS
+// -------------------------
+function loadDetails(id) {
+
+    const payload = { action: "details", recipe_id: id };
+
+    fetch(API_URL, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    })
+    .then(r => r.json())
+    .then(data => showDetails(data));
+}
+
+// -------------------------
+// DISPLAY RECIPE DETAILS
+// -------------------------
+function showDetails(r) {
+    const out = document.getElementById("output");
+
+    let ingredientList = r.ingredients
+        .map(i => `- ${i.amount} ${i.unit || ""} ${i.name} ($${i.cost})`)
+        .join("<br>");
+
+    let steps = r.instructions
+        .split("\n")
+        .map((s, i) => `${i+1}. ${s}`)
+        .join("<br><br>");
+
+    out.innerHTML = `
+        <h2>${r.title}</h2>
+        <b>Time:</b> ${r.total_time} min<br>
+        <b>URL:</b> <a href="${r.url}" target="_blank">${r.url}</a><br><br>
+
+        <h3>Ingredients</h3>
+        ${ingredientList}
+
+        <h3>Instructions</h3>
+        ${steps}
+
+        <br><br>
+        <button onclick="getRecommendations()">← Back to Results</button>
+    `;
+}
+
+function showLoading() {
+    document.getElementById("output").innerHTML =
+        "<p>⏳ Loading recipes... please wait!</p>";
+}
+
+</script>
+
+</body>
+</html>
